@@ -31,6 +31,12 @@ export class NotificationDto {
   @ApiProperty({ required: false, description: 'Type de bonus réclamable (bonus.bonustype, cf. BonusType) — null si pas un bonus' })
   bonusType?: number;
 
+  @ApiProperty({ required: false, description: 'Montant ₱ du bonus (bonus.bankrollval) — pour afficher le gain sur la notif' })
+  bonusBankroll?: number;
+
+  @ApiProperty({ required: false, description: 'Montant Cam\'s du bonus (bonus.cams)' })
+  bonusCams?: number;
+
   // Notifs de résultat de tournoi (type 13) / SNG (type 14) — null sinon.
   @ApiProperty({ required: false, description: 'Libellé du tournoi/SNG (notif résultat 13/14)' })
   resultLabel?: string;
