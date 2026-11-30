@@ -4,6 +4,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AnalyseWebService } from './analyse-web.service';
+import { PokerPayService } from '../payments/pokerpay.service';
 import { checkoutBranding, createCheckout, PAY_OFF, productImages, StripeError, stripeRequest, stripeSignatureOk } from './stripe';
 // Anciens imports : stripeForm et stripeSignatureOk vivent maintenant dans stripe.ts.
 export { stripeForm, stripeSignatureOk } from './stripe';
@@ -54,7 +55,8 @@ export class VipWebService {
   private readonly whSecret: string;
   private readonly publicUrl: string;
 
-  constructor(private readonly ds: DataSource, private readonly analyse: AnalyseWebService, config: ConfigService) {
+  constructor(private readonly ds: DataSource, private readonly analyse: AnalyseWebService,
+              private readonly pokerPay: PokerPayService, config: ConfigService) {
     this.key = config.get<string>('STRIPE_SECRET_KEY', '');
     this.whSecret = config.get<string>('STRIPE_WEBHOOK_SECRET', '');
     this.publicUrl = config.get<string>('CHANCE_PUBLIC_URL', 'http://localhost:5174').replace(/\/+$/, '');
@@ -191,6 +193,8 @@ export class VipWebService {
     let ev: Obj;
     try { ev = JSON.parse(raw.toString('utf8')); } catch { return false; }
     if (await this.analyse.owns(ev)) { await this.analyse.handle(ev); return true; }
+    // Paiement web du client poker (packs / VIP) — même webhook Stripe, dispatché par metadata.kind.
+    if (this.pokerPay.owns(ev)) { await this.pokerPay.handle(ev); return true; }
     const o: Obj = ev?.data?.object ?? {};
     switch (ev.type) {
       case 'checkout.session.completed':

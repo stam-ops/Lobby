@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { OrganizersModule } from '../organizers/organizers.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { ChanceController } from './chance.controller';
 import { ChanceAdminController } from './chance-admin.controller';
 import { ChanceService } from './chance.service';
@@ -18,7 +19,7 @@ import { AnalyseWebService } from './analyse-web.service';
  * AnalyseWebService : offre Analyse du Chance-o-mètre (Stripe, même webhook), sql/004_chance_analyse.sql.
  */
 @Module({
-  imports: [JwtModule.register({}), OrganizersModule],
+  imports: [JwtModule.register({}), OrganizersModule, PaymentsModule],
   controllers: [ChanceController, ChanceAdminController, VipWebController],
   providers: [ChanceService, MailjetService, FcmService, VipWebService, AnalyseWebService],
 })
