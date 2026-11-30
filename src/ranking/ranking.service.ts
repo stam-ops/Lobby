@@ -282,7 +282,9 @@ export class RankingService {
     ]);
 
     return {
-      rank: pr.rank,
+      // COUNT(*)+1 revient en chaîne via le driver MySQL → on force en nombre (le client faisait
+      // sinon `"3" + i + 1` = "301"). Le DTO type déjà `rank: number`.
+      rank: Number(pr.rank),
       player: mapRow({ ...pr, playerid: playerId }),
       before: before.map(mapRow),
       after: after.map(mapRow),
