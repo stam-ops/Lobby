@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { checkoutBranding, createCheckout, PAY_OFF } from '../chance/stripe';
+import { checkoutBranding, createCheckout, PAY_OFF, productImages } from '../chance/stripe';
+import { VIP_PLANS, CAMS_PER_MONTH } from '../chance/vip-plans';
+import type { VipPlan } from '../chance/vip-plans';
 
 type Obj = Record<string, any>;
 
@@ -86,13 +88,17 @@ export class PokerPayService {
     // ── Pack (producttype 0) : achat UNIQUE. metadata kind=pokerweb → crédité par handle() ci-dessous.
     const meta = { kind: 'pokerweb', playerid: String(playerId), offerid: String(offerId) };
     const name = `Campok ${o.pAmount} ₱${o.camAmount > 0 ? ` +${o.camAmount} Cam's` : ''}`;
+    // Texte + image affichés sur la page Stripe Checkout (image = même illustration que la popup, servie
+    // publiquement sur CAMPOK_WEB_URL/offers ; productImages ne renvoie l'URL qu'en https — rien en localhost).
+    const description = `${o.pAmount.toLocaleString('fr-FR')} jetons ₱`
+      + `${o.camAmount > 0 ? ` et ${o.camAmount.toLocaleString('fr-FR')} Cam's` : ''} crédités immédiatement sur votre compte.`;
     const s = await createCheckout(this.key, {
       mode: 'payment',
       locale: 'fr',
       client_reference_id: String(playerId),
       line_items: [{ quantity: 1, price_data: {
         currency: (o.currency || 'eur').toLowerCase(), unit_amount: o.priceCents,
-        product_data: { name },
+        product_data: { name, description, images: productImages(this.webUrl, `offers/${await this.packImageFile(offerId)}`) },
       } }],
       metadata: meta,
       payment_intent_data: { metadata: meta },
@@ -102,6 +108,73 @@ export class PokerPayService {
     }, checkoutBranding(this.webUrl, 'Campok'), this.logger);
     if (typeof s.url !== 'string') throw new ServiceUnavailableException(PAY_OFF);
     return { url: s.url as string };
+  }
+
+  // Image d'illustration d'un pack sur le checkout (MÊME logique de rang que la popup client : rang par ₱
+  // croissant → dernier=level6, avant-dernier=level5, autres=level(i+1) plafonné ; firstPurchaseOnly=level3).
+  private async packImageFile(offerId: number): Promise<string> {
+    const [once] = await this.ds.query<any[]>(
+      'SELECT COALESCE(firstpurchaseonly,0) AS f FROM offer WHERE offerid = ? LIMIT 1', [offerId]);
+    if (Number(once?.f) === 1) return 'level3.png';
+    const packs = await this.ds.query<any[]>(
+      `SELECT offerid FROM offer WHERE producttype = 0 AND active = 1 AND productid <> '' AND pricecents > 0
+         AND COALESCE(firstpurchaseonly,0) = 0 ORDER BY pamount ASC`);
+    const idx = packs.findIndex((p: any) => Number(p.offerid) === offerId);
+    const n = packs.length;
+    const level = idx < 0 ? 1 : idx === n - 1 ? 6 : idx === n - 2 ? 5 : Math.min(idx, 4) + 1;
+    return `level${level}.png`;
+  }
+
+  /** Formules VIP proposées sur le web (alimente l'onglet « Offre VIP ») : prix, durée, abo, réduction €/mois. */
+  vipPlans() {
+    const base = VIP_PLANS['1m'].cents; // tarif du pass 1 mois = référence pour la réduction €/mois
+    return (Object.keys(VIP_PLANS) as VipPlan[]).map((plan) => {
+      const p = VIP_PLANS[plan];
+      const perMonth = Math.round(p.cents / p.months);
+      return {
+        plan, name: p.name, cents: p.cents, currency: 'EUR', months: p.months, sub: p.sub,
+        perMonthCents: perMonth, camsPerMonth: CAMS_PER_MONTH,
+        discountPct: plan === '1m' ? 0 : Math.max(0, Math.round((1 - perMonth / base) * 100)),
+      };
+    });
+  }
+
+  /** Crée la session Stripe Checkout pour une formule VIP (pass 1/3/6 mois ou abonnement mensuel) → { url }.
+   *  Le crédit est assuré par le webhook vip-web (metadata.plan, SANS kind=pokerweb). Pass = prolongation
+   *  autorisée même si déjà VIP ; abonnement bloqué seulement si un abo Stripe est déjà actif (pas de double abo). */
+  async vipCheckout(playerId: number, plan: VipPlan): Promise<{ url: string }> {
+    if (!this.key) throw new ServiceUnavailableException(PAY_OFF);
+    if (!playerId) throw new BadRequestException('Joueur inconnu.');
+    const p = VIP_PLANS[plan];
+    if (!p) throw new BadRequestException('Formule VIP inconnue.');
+    if (p.sub && (await this.hasActiveSub(playerId)))
+      throw new ConflictException('Vous avez déjà un abonnement VIP actif.');
+    const meta = { playerid: String(playerId), plan }; // PAS de kind=pokerweb → crédité par le webhook vip-web
+    const description = p.sub
+      ? `Abonnement VIP mensuel : bonus quotidien doublé, +${CAMS_PER_MONTH} Cam's/mois, badge VIP. Résiliable à tout moment.`
+      : `${p.months} mois de VIP : bonus quotidien doublé, +${CAMS_PER_MONTH} Cam's/mois, badge VIP aux tables.`;
+    const s = await createCheckout(this.key, {
+      mode: p.sub ? 'subscription' : 'payment',
+      locale: 'fr',
+      client_reference_id: String(playerId),
+      line_items: [{ quantity: 1, price_data: {
+        currency: 'eur', unit_amount: p.cents,
+        product_data: { name: p.name, description, images: productImages(this.webUrl, 'offers/vip1.png') },
+        ...(p.sub ? { recurring: { interval: 'month' } } : {}),
+      } }],
+      metadata: meta,
+      ...(p.sub ? { subscription_data: { metadata: meta } } : { invoice_creation: { enabled: true }, payment_intent_data: { metadata: meta } }),
+      success_url: `${this.webUrl}/?pay=ok`,
+      cancel_url: `${this.webUrl}/?pay=cancel`,
+    }, checkoutBranding(this.webUrl, 'Campok'), this.logger);
+    if (typeof s.url !== 'string') throw new ServiceUnavailableException(PAY_OFF);
+    return { url: s.url as string };
+  }
+
+  private async hasActiveSub(playerId: number): Promise<boolean> {
+    const [s] = await this.ds.query<any[]>(
+      "SELECT 1 AS x FROM playersubscription WHERE playerid = ? AND platform = 'stripe' AND status = 'active' LIMIT 1", [playerId]);
+    return !!s;
   }
 
   /** VIP actif (endvipts futur) OU abonnement Stripe actif → on refuse un nouvel abonnement (double débit). */

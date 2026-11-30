@@ -21,13 +21,11 @@ export { stripeForm, stripeSignatureOk } from './stripe';
  * Webhook : signature Stripe (STRIPE_WEBHOOK_SECRET) vérifiée sur le corps brut (rawBody de main.ts). Le même webhook
  * reçoit l'offre Analyse du Chance-o-mètre (metadata.product = 'analyse') : passée à AnalyseWebService.
  */
-export const VIP_PLANS = {
-  '1m':   { months: 1, cents: 599,  sub: false, name: 'Campok VIP · 1 mois' },
-  '3m':   { months: 3, cents: 1599, sub: false, name: 'Campok VIP · 3 mois' },
-  '6m':   { months: 6, cents: 2799, sub: false, name: 'Campok VIP · 6 mois' },
-  'mois': { months: 1, cents: 599,  sub: true,  name: 'Campok VIP · abonnement mensuel' },
-} as const;
-export type VipPlan = keyof typeof VIP_PLANS;
+// Formules VIP extraites dans ./vip-plans (source unique, partagée avec pokerpay — évite la dép. circulaire).
+// Ré-exportées ici pour les importeurs existants (chance.service, chance.dto).
+export { VIP_PLANS, VIP_PLAN_KEYS, CAMS_PER_MONTH, type VipPlan } from './vip-plans';
+import { VIP_PLANS, CAMS_PER_MONTH } from './vip-plans';
+import type { VipPlan } from './vip-plans';
 /**
  * Prix des VIP vendus sur le Chance-o-mètre (productid `web_vip_<formule>`, absents de la table `offer`), en SQL, pour
  * les listes et totaux du backoffice : `COALESCE(<prix de offer>, ${webVipCentsSql('pp.productid')})`. Construit à partir
@@ -36,8 +34,6 @@ export type VipPlan = keyof typeof VIP_PLANS;
 export const webVipCentsSql = (col: string) =>
   `CASE ${col} ${Object.entries(VIP_PLANS).map(([k, p]) => `WHEN 'web_vip_${k}' THEN ${p.cents}`).join(' ')} END`;
 export const webVipCurrencySql = (col: string) => `CASE WHEN LEFT(${col}, 8) = 'web_vip_' THEN 'EUR' END`;
-export const VIP_PLAN_KEYS = Object.keys(VIP_PLANS) as VipPlan[];
-const CAMS_PER_MONTH = 30;               // comme le VIP des stores (+30 Cam's/mois)
 /**
  * Vente du VIP sur le Chance-o-mètre fermée le 24 novembre 2026 : Stripe n'encaisse que l'offre Analyse (le VIP, qui
  * donne des Cam's, se prend seulement dans la boutique de l'app). Les abonnements pris avant restent gérés : webhook
