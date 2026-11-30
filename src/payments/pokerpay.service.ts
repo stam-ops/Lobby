@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { checkoutBranding, createCheckout, PAY_OFF } from '../chance/stripe';
@@ -58,10 +58,34 @@ export class PokerPayService {
         `SELECT 1 FROM paymentpoker WHERE playerid = ? AND productid = ? AND validated = 1 LIMIT 1`, [playerId, o.productId]);
       if (already.length) throw new BadRequestException('Offre déjà achetée.');
     }
+    // ── VIP (producttype 1) : ABONNEMENT mensuel récurrent → on réutilise le flux VIP existant.
+    // metadata { playerid, plan:'mois' } SANS kind=pokerweb → l'événement n'est PAS capté par owns()
+    // ci-dessous : il tombe dans le switch VIP de VipWebService.webhook, qui crédite à chaque
+    // invoice.paid (grant('mois') = +1 mois VIP + 30 Cam's) et gère renouvellements/résiliation.
+    if (o.productType === 1) {
+      if (await this.alreadyVip(playerId)) throw new ConflictException('Vous êtes déjà VIP.');
+      const meta = { playerid: String(playerId), plan: 'mois' };
+      const sub = await createCheckout(this.key, {
+        mode: 'subscription',
+        locale: 'fr',
+        client_reference_id: String(playerId),
+        line_items: [{ quantity: 1, price_data: {
+          currency: (o.currency || 'eur').toLowerCase(), unit_amount: o.priceCents,
+          recurring: { interval: 'month' },
+          product_data: { name: 'Campok VIP · abonnement mensuel' },
+        } }],
+        metadata: meta,
+        subscription_data: { metadata: meta },
+        success_url: `${this.webUrl}/?pay=ok`,
+        cancel_url: `${this.webUrl}/?pay=cancel`,
+      }, checkoutBranding(this.webUrl, 'Campok'), this.logger);
+      if (typeof sub.url !== 'string') throw new ServiceUnavailableException(PAY_OFF);
+      return { url: sub.url as string };
+    }
+
+    // ── Pack (producttype 0) : achat UNIQUE. metadata kind=pokerweb → crédité par handle() ci-dessous.
     const meta = { kind: 'pokerweb', playerid: String(playerId), offerid: String(offerId) };
-    const name = o.productType === 1
-      ? `Campok VIP ${o.vipDays} j${o.camAmount > 0 ? ` +${o.camAmount} Cam's` : ''}`
-      : `Campok ${o.pAmount} ₱${o.camAmount > 0 ? ` +${o.camAmount} Cam's` : ''}`;
+    const name = `Campok ${o.pAmount} ₱${o.camAmount > 0 ? ` +${o.camAmount} Cam's` : ''}`;
     const s = await createCheckout(this.key, {
       mode: 'payment',
       locale: 'fr',
@@ -78,6 +102,15 @@ export class PokerPayService {
     }, checkoutBranding(this.webUrl, 'Campok'), this.logger);
     if (typeof s.url !== 'string') throw new ServiceUnavailableException(PAY_OFF);
     return { url: s.url as string };
+  }
+
+  /** VIP actif (endvipts futur) OU abonnement Stripe actif → on refuse un nouvel abonnement (double débit). */
+  private async alreadyVip(playerId: number): Promise<boolean> {
+    const [v] = await this.ds.query<any[]>('SELECT 1 AS x FROM player WHERE playerid = ? AND endvipts > NOW() LIMIT 1', [playerId]);
+    if (v) return true;
+    const [s] = await this.ds.query<any[]>(
+      "SELECT 1 AS x FROM playersubscription WHERE playerid = ? AND platform = 'stripe' AND status = 'active' LIMIT 1", [playerId]);
+    return !!s;
   }
 
   /** true si l'événement Stripe est un paiement poker web (dispatché depuis VipWebService.webhook). */
@@ -104,18 +137,11 @@ export class PokerPayService {
       [pid, off.productId, off.productType, orderId]);
     if (!(Number(res?.affectedRows ?? 0) > 0)) return;
 
-    if (off.productType === 1) {
-      // VIP (pass one-time) : prolonge endvipts de vipDays + Cam's offerts.
-      await this.ds.query(
-        `UPDATE player SET accounttype = 1, endvipts = GREATEST(COALESCE(endvipts, NOW()), NOW()) + INTERVAL ? DAY
-          WHERE playerid = ?`, [off.vipDays, pid]);
-      if (off.camAmount > 0) await this.ds.query('UPDATE playeraccount SET cams = cams + ? WHERE playerid = ?', [off.camAmount, pid]);
-      this.logger.log(`VIP web player=${pid} +${off.vipDays}j +${off.camAmount} Cam's (${off.productId}, ${orderId})`);
-    } else {
-      // Pack : crédite les ₱ (amount) + les Cam's.
-      await this.ds.query('UPDATE playeraccount SET amount = amount + ?, cams = cams + ? WHERE playerid = ?',
-        [off.pAmount, off.camAmount, pid]);
-      this.logger.log(`Pack web player=${pid} +${off.pAmount} P +${off.camAmount} Cam's (${off.productId}, ${orderId})`);
-    }
+    // Seuls les PACKS portent kind=pokerweb (le VIP passe par le flux abonnement de vip-web). Par sécurité,
+    // si une offre non-pack arrivait ici, on ne crédite rien (évite un crédit incohérent).
+    if (off.productType !== 0) { this.logger.warn(`pokerweb : offre non-pack ${offerId} ignorée (${orderId})`); return; }
+    await this.ds.query('UPDATE playeraccount SET amount = amount + ?, cams = cams + ? WHERE playerid = ?',
+      [off.pAmount, off.camAmount, pid]);
+    this.logger.log(`Pack web player=${pid} +${off.pAmount} P +${off.camAmount} Cam's (${off.productId}, ${orderId})`);
   }
 }
