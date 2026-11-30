@@ -245,6 +245,21 @@ export class SocialService {
     return rows.map(this.mapFriendRow);
   }
 
+  // Joueurs que J'AI bloqués : je suis l'émetteur (playeridfrom), état bloqué (4). On renvoie les
+  // infos du joueur bloqué (playeridto). Sert à proposer le déblocage (friendRequestAnswer notFriend).
+  async getBlocked(playerId: number, max: number): Promise<FriendDto[]> {
+    const rows = await this.dataSource.query<any[]>(`
+      SELECT pi.playerid, pi.screenname, pi.fbuid, pi.firstname, pi.lastname,
+             pa.gamescore, pa.socialscore
+      FROM friendrelation fr
+      JOIN playerinfos  pi ON pi.playerid = fr.playeridto
+      JOIN playeraccount pa ON pa.playerid = pi.playerid
+      WHERE fr.playeridfrom = ? AND fr.friendrelationstate = 4
+      LIMIT ?
+    `, [playerId, max]);
+    return rows.map(this.mapFriendRow);
+  }
+
   // Demandes d'amis REÇUES (à accepter/refuser) : je suis la cible (playeridto),
   // état pending (2). On renvoie les infos du demandeur (playeridfrom).
   async getIncomingFriendRequests(playerId: number): Promise<FriendDto[]> {

@@ -53,6 +53,18 @@ export class SocialController {
     return this.social.getFriends(playerId, max);
   }
 
+  @ApiOperation({ summary: 'Joueurs bloqués par un joueur (friendrelationstate=4, je suis l\'émetteur)' })
+  @ApiParam({ name: 'playerId', type: Number, example: 123 })
+  @ApiQuery({ name: 'max', required: false, type: Number, example: 50 })
+  @ApiResponse({ status: 200, type: [FriendDto] })
+  @Get('blocked/:playerId')
+  getBlocked(
+    @Param('playerId', ParseIntPipe) playerId: number,
+    @Query('max', new ParseIntPipe({ optional: true })) max = 50,
+  ) {
+    return this.social.getBlocked(playerId, max);
+  }
+
   @ApiOperation({ summary: 'Demandes d\'amis reçues, en attente de réponse (friendrelationstate=2, je suis la cible)' })
   @ApiParam({ name: 'playerId', type: Number, example: 123 })
   @ApiResponse({ status: 200, type: [FriendDto] })
