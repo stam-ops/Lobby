@@ -533,7 +533,28 @@ export class LobbyService {
       ORDER BY gta.maxplayers ASC, bv.bigblind ASC
     `);
 
-    const [sng, cg] = await Promise.all([sngArchetypes, cgArchetypes]);
-    return [...sng, ...cg];
+    // Archétypes de JEUX (échecs = tabletype 10 ; belote 11 plus tard). Comme les SNG (pas de blinds),
+    // mais le tabletype les distingue (le client route la vue par tableType). Publics (clientid NULL).
+    const gameArchetypes = this.dataSource.query<SubscribableArchetypeDto[]>(`
+      SELECT gta.gametablearchetypeid AS archetypeId,
+             gta.type                AS archetypeType,
+             gta.tabletype           AS tableType,
+             gta.maxplayers          AS tableSize,
+             gta.buyin               AS buyIn,
+             gta.hasvideo            AS hasVideo,
+             gta.label               AS label,
+             0                       AS smallBlind,
+             0                       AS bigBlind,
+             0                       AS ante
+      FROM gametablearchetype gta
+      WHERE gta.isvalid = 1
+        AND gta.clientid IS NULL
+        AND gta.type != 0
+        AND gta.tabletype = 10
+      ORDER BY gta.maxplayers ASC, gta.buyin ASC
+    `);
+
+    const [sng, cg, game] = await Promise.all([sngArchetypes, cgArchetypes, gameArchetypes]);
+    return [...sng, ...cg, ...game];
   }
 }
