@@ -83,7 +83,7 @@ export class RankingController {
   @ApiParam({ name: 'playerId', type: Number, example: 123 })
   @ApiQuery({ name: 'nBefore', required: false, type: Number, example: 5, description: 'Nb joueurs mieux classés' })
   @ApiQuery({ name: 'nAfter', required: false, type: Number, example: 5, description: 'Nb joueurs moins bien classés' })
-  @ApiQuery({ name: 'metric', required: false, enum: ['sum', 'poker', 'social'], example: 'sum', description: 'Score de tri : somme (défaut), poker ou social' })
+  @ApiQuery({ name: 'metric', required: false, enum: ['sum', 'poker', 'social', 'chess'], example: 'sum', description: 'Score de tri : somme (défaut), poker, social ou chess (Elo échecs, seuil 10 parties)' })
   @ApiResponse({ status: 200, type: PlayerRankingDto })
   @Get('player/:playerId')
   getPlayerRanking(
@@ -95,17 +95,21 @@ export class RankingController {
     return this.ranking.getPlayerRanking(playerId, nBefore, nAfter, parseRankMetric(metric));
   }
 
-  @ApiOperation({ summary: 'Top N joueurs tous scores confondus (PlayerAccount.java → getRankedPlayersTop)' })
+  @ApiOperation({ summary: 'Top N joueurs (PlayerAccount.java → getRankedPlayersTop ; metric=chess → Elo échecs, seuil 10 parties)' })
   @ApiParam({ name: 'number', type: Number, example: 10 })
+  @ApiQuery({ name: 'metric', required: false, enum: ['sum', 'poker', 'social', 'chess'], example: 'sum', description: 'Score de tri : somme (défaut), poker, social ou chess (Elo échecs)' })
   @ApiResponse({ status: 200, type: [PlayerRankRowDto] })
   @Get('top/:number')
-  getPlayerTop(@Param('number', ParseIntPipe) number: number) {
-    return this.ranking.getPlayerTop(number);
+  getPlayerTop(
+    @Param('number', ParseIntPipe) number: number,
+    @Query('metric') metric?: string,
+  ) {
+    return this.ranking.getPlayerTop(number, parseRankMetric(metric));
   }
 
   @ApiOperation({ summary: 'Classement parmi les amis (le joueur + ses amis, triés par score)' })
   @ApiParam({ name: 'playerId', type: Number, example: 123 })
-  @ApiQuery({ name: 'metric', required: false, enum: ['sum', 'poker', 'social'], example: 'sum', description: 'Score de tri : somme (défaut), poker ou social' })
+  @ApiQuery({ name: 'metric', required: false, enum: ['sum', 'poker', 'social', 'chess'], example: 'sum', description: 'Score de tri : somme (défaut), poker, social ou chess (Elo échecs)' })
   @ApiResponse({ status: 200, type: [PlayerRankRowDto] })
   @Get('friends/:playerId')
   getFriendsRanking(

@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AuthUser } from '../auth/auth.types';
 import { CHANCE_LINK_NOTIF_TYPE, chanceTable } from '../chance/chance-db';
 import { NotificationDto } from './dto/notification.dto';
 import { PlayerInfoDto, FriendDto, TournamentResultDto, PlayerStatsDto } from './dto/player-info.dto';
+import { GameFamiliesDto } from './dto/game-families.dto';
 
 // Types mandatory pour les notifications (toujours remontées si non consommées).
 // Inclut les bonus dédiés RÉCLAMABLES (NotificationType) : welcomeBonus(5), dailyBonus(6),
@@ -504,5 +505,36 @@ export class SocialService {
       nbWonTournamentTotal: nbWonTourn,
       nbSngTotal: nbSng,
     };
+  }
+
+  // ── Familles de jeux activées (filtre d'offres du lobby) ────────────────────────────────────────
+  // Bitmask playeraccount.enabledgames : bit0=poker(1), bit1=échecs(2). Défaut 3 (les deux) si la
+  // colonne/ligne est absente. Au moins une famille reste active (refus serveur ci-dessous).
+  private static readonly GF_POKER = 1;
+  private static readonly GF_CHESS = 2;
+
+  async getGameFamilies(playerId: number): Promise<GameFamiliesDto> {
+    const rows = await this.dataSource.query<{ enabledgames: number }[]>(
+      'SELECT enabledgames FROM playeraccount WHERE playerid = ? LIMIT 1',
+      [playerId],
+    );
+    const mask = rows.length ? Number(rows[0].enabledgames) : (SocialService.GF_POKER | SocialService.GF_CHESS);
+    return {
+      poker: (mask & SocialService.GF_POKER) !== 0,
+      chess: (mask & SocialService.GF_CHESS) !== 0,
+    };
+  }
+
+  async setGameFamilies(playerId: number, poker: boolean, chess: boolean): Promise<GameFamiliesDto> {
+    if (!poker && !chess) {
+      // Garde serveur : le grisage de l'UI n'est pas une garantie — au moins une famille doit rester.
+      throw new BadRequestException('Au moins une famille de jeux doit rester active');
+    }
+    const mask = (poker ? SocialService.GF_POKER : 0) | (chess ? SocialService.GF_CHESS : 0);
+    await this.dataSource.query(
+      'UPDATE playeraccount SET enabledgames = ? WHERE playerid = ?',
+      [mask, playerId],
+    );
+    return { poker, chess };
   }
 }

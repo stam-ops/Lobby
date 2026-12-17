@@ -3,10 +3,16 @@ import { DataSource } from 'typeorm';
 import { RankEntryDto, PlayerRankRowDto, PlayerRankingDto, DailyResultDto } from './dto/rank-entry.dto';
 
 // Métrique de classement demandée par le client (défaut : somme poker + social).
-export type RankMetric = 'sum' | 'poker' | 'social';
+// 'chess' = note Elo échecs (playeraccount.chesselo), métrique SÉPARÉE : jamais incluse dans 'sum'
+// (échelle ~1000 sans rapport avec les gains poker, et elle peut baisser).
+export type RankMetric = 'sum' | 'poker' | 'social' | 'chess';
 export function parseRankMetric(v?: string): RankMetric {
-  return v === 'poker' || v === 'social' ? v : 'sum';
+  return v === 'poker' || v === 'social' || v === 'chess' ? v : 'sum';
 }
+
+// Seuil « provisoire » du classement échecs : un joueur n'apparaît au classement GLOBAL (top + rang
+// autour du joueur) qu'à partir de ce nombre de parties notées. Le classement entre AMIS l'ignore.
+const CHESS_MIN_GAMES = 10;
 
 const PERIOD_FILTER: Record<number, string> = {
   0: '',                                                                                                                             // all time
@@ -209,18 +215,26 @@ export class RankingService {
     switch (metric) {
       case 'poker':  return `${alias}.gamescore`;
       case 'social': return `${alias}.socialscore`;
+      case 'chess':  return `${alias}.chesselo`;
       case 'sum':
       default:       return `${alias}.gamescore + ${alias}.socialscore`;
     }
   }
 
-  private metricValue(metric: RankMetric, gamescore: number, socialscore: number): number {
+  private metricValue(metric: RankMetric, gamescore: number, socialscore: number, chesselo: number): number {
     switch (metric) {
       case 'poker':  return gamescore;
       case 'social': return socialscore;
+      case 'chess':  return chesselo;
       case 'sum':
       default:       return gamescore + socialscore;
     }
+  }
+
+  // Filtre « provisoire » (parties >= seuil) appliqué au classement GLOBAL échecs uniquement. Vide pour
+  // les autres métriques et pour le classement entre amis.
+  private metricQualify(metric: RankMetric, alias: 'pa' | 'pa2'): string {
+    return metric === 'chess' ? `AND ${alias}.chessgames >= ${CHESS_MIN_GAMES}` : '';
   }
 
   // Source: PlayerAccount.java → getPlayerGameScoreRow + getRankedPlayersBefore/After
@@ -228,12 +242,15 @@ export class RankingService {
     const expr  = this.metricExpr(metric, 'pa');
     const expr2 = this.metricExpr(metric, 'pa2');
 
+    const qualify  = this.metricQualify(metric, 'pa');
+    const qualify2 = this.metricQualify(metric, 'pa2');
+
     const playerRows = await this.dataSource.query<any[]>(`
       SELECT
-        pa.gamescore, pa.socialscore, pi.screenname, pi.fbuid,
+        pa.gamescore, pa.socialscore, pa.chesselo, pa.chessgames, pi.screenname, pi.fbuid,
         p.accounttype, UNIX_TIMESTAMP(p.endvipts) AS endVipTs, 0 AS subscription,
         ((SELECT COUNT(*) FROM playeraccount pa2
-          WHERE ${expr2} > ${expr}) + 1) AS \`rank\`
+          WHERE ${expr2} > ${expr} ${qualify2}) + 1) AS \`rank\`
       FROM playeraccount pa
       JOIN playerinfos pi ON pi.playerid = pa.playerid
       JOIN player      p  ON p.playerid  = pa.playerid
@@ -245,7 +262,7 @@ export class RankingService {
     }
 
     const pr = playerRows[0];
-    const totalScore = this.metricValue(metric, pr.gamescore, pr.socialscore);
+    const totalScore = this.metricValue(metric, pr.gamescore, pr.socialscore, pr.chesselo);
 
     const mapRow = (r: any): PlayerRankRowDto => ({
       playerId: r.playerid ?? playerId,
@@ -253,6 +270,8 @@ export class RankingService {
       fbUid: r.fbuid,
       gameScore: r.gamescore,
       socialScore: r.socialscore,
+      chessScore: r.chesselo,
+      chessGames: r.chessgames,
       accountType: r.accounttype,
       endVipTs: r.endVipTs,
       subscription: r.subscription,
@@ -260,22 +279,22 @@ export class RankingService {
 
     const [before, after] = await Promise.all([
       this.dataSource.query<any[]>(`
-        SELECT pi.playerid, pa.gamescore, pa.socialscore, pi.screenname, pi.fbuid,
+        SELECT pi.playerid, pa.gamescore, pa.socialscore, pa.chesselo, pa.chessgames, pi.screenname, pi.fbuid,
                p.accounttype, UNIX_TIMESTAMP(p.endvipts) AS endVipTs, 0 AS subscription
         FROM playeraccount pa
         JOIN playerinfos pi ON pi.playerid = pa.playerid
         JOIN player      p  ON p.playerid  = pa.playerid
-        WHERE ${expr} > ? AND pa.playerid != ?
+        WHERE ${expr} > ? AND pa.playerid != ? ${qualify}
         ORDER BY ${expr} ASC
         LIMIT ?
       `, [totalScore, playerId, nBefore]),
       this.dataSource.query<any[]>(`
-        SELECT pi.playerid, pa.gamescore, pa.socialscore, pi.screenname, pi.fbuid,
+        SELECT pi.playerid, pa.gamescore, pa.socialscore, pa.chesselo, pa.chessgames, pi.screenname, pi.fbuid,
                p.accounttype, UNIX_TIMESTAMP(p.endvipts) AS endVipTs, 0 AS subscription
         FROM playeraccount pa
         JOIN playerinfos pi ON pi.playerid = pa.playerid
         JOIN player      p  ON p.playerid  = pa.playerid
-        WHERE ${expr} < ? AND pa.playerid != ?
+        WHERE ${expr} < ? AND pa.playerid != ? ${qualify}
         ORDER BY ${expr} DESC
         LIMIT ?
       `, [totalScore, playerId, nAfter]),
@@ -292,12 +311,17 @@ export class RankingService {
   }
 
   // Source: PlayerAccount.java → getRankedPlayersTop(number)
-  getPlayerTop(number: number): Promise<PlayerRankRowDto[]> {
+  // metric 'chess' → top par Elo échecs, filtré au seuil provisoire (>= 10 parties).
+  getPlayerTop(number: number, metric: RankMetric = 'sum'): Promise<PlayerRankRowDto[]> {
+    const expr    = this.metricExpr(metric, 'pa');
+    const qualify = this.metricQualify(metric, 'pa');
     return this.dataSource.query<PlayerRankRowDto[]>(`
       SELECT
         pi.playerid                          AS playerId,
         pa.gamescore                         AS gameScore,
         pa.socialscore                       AS socialScore,
+        pa.chesselo                          AS chessScore,
+        pa.chessgames                        AS chessGames,
         pi.screenname                        AS screenName,
         pi.fbuid                             AS fbUid,
         p.accounttype                        AS accountType,
@@ -306,7 +330,8 @@ export class RankingService {
       FROM playeraccount pa
       JOIN playerinfos pi ON pi.playerid = pa.playerid
       JOIN player      p  ON p.playerid  = pa.playerid
-      ORDER BY pa.gamescore + pa.socialscore DESC
+      WHERE 1=1 ${qualify}
+      ORDER BY ${expr} DESC
       LIMIT ?
     `, [number]);
   }
@@ -322,6 +347,8 @@ export class RankingService {
              pi.fbuid                   AS fbUid,
              pa.gamescore               AS gameScore,
              pa.socialscore             AS socialScore,
+             pa.chesselo                AS chessScore,
+             pa.chessgames              AS chessGames,
              p.accounttype              AS accountType,
              UNIX_TIMESTAMP(p.endvipts) AS endVipTs,
              0                          AS subscription

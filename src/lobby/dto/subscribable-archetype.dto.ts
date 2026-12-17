@@ -30,4 +30,7 @@ export class SubscribableArchetypeDto {
 
   @ApiProperty({ description: 'Ante (CG uniquement, 0 pour les SNG)' })
   ante: number;
+
+  @ApiProperty({ description: 'Échecs : budget horloge par camp en secondes (gametablearchetype.chessclocksec) ; 0 = pas d\'horloge / non-échecs. Le client en déduit la cadence (bullet/blitz/rapide).' })
+  chessClockSec: number;
 }

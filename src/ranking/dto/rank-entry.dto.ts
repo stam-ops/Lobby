@@ -33,6 +33,12 @@ export class PlayerRankRowDto {
   @ApiProperty({ example: 500 })
   socialScore: number;
 
+  @ApiProperty({ example: 1240, description: 'Note Elo échecs (playeraccount.chesselo)' })
+  chessScore: number;
+
+  @ApiProperty({ example: 7, description: 'Parties d\'échecs notées (seuil provisoire = 10)' })
+  chessGames: number;
+
   @ApiProperty({ example: 'REAL', description: 'player.accounttype' })
   accountType: string;
 

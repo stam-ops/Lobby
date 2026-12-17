@@ -1,11 +1,12 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.types';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Auth } from '../auth/auth.decorator';
 import { SocialService } from './social.service';
 import { NotificationDto } from './dto/notification.dto';
 import { PlayerInfoDto, FriendDto, TournamentResultDto, PlayerStatsDto } from './dto/player-info.dto';
+import { GameFamiliesDto } from './dto/game-families.dto';
 
 @ApiTags('Social')
 @Auth('player', 'admin')
@@ -125,5 +126,25 @@ export class SocialController {
   ) {
     const viewerId = Number(viewer);
     return this.social.getPlayerStats(playerId, Number.isFinite(viewerId) ? viewerId : undefined);
+  }
+
+  @ApiOperation({ summary: 'Familles de jeux activées (filtre d\'offres du lobby) — bitmask playeraccount.enabledgames' })
+  @ApiParam({ name: 'playerId', type: Number, example: 123 })
+  @ApiResponse({ status: 200, type: GameFamiliesDto })
+  @Get('game-families/:playerId')
+  getGameFamilies(@Param('playerId', ParseIntPipe) playerId: number) {
+    return this.social.getGameFamilies(playerId);
+  }
+
+  @ApiOperation({ summary: 'Activer/désactiver les familles de jeux (au moins une doit rester active)' })
+  @ApiParam({ name: 'playerId', type: Number, example: 123 })
+  @ApiBody({ type: GameFamiliesDto })
+  @ApiResponse({ status: 200, type: GameFamiliesDto })
+  @Put('game-families/:playerId')
+  setGameFamilies(
+    @Param('playerId', ParseIntPipe) playerId: number,
+    @Body() body: GameFamiliesDto,
+  ) {
+    return this.social.setGameFamilies(playerId, !!body.poker, !!body.chess);
   }
 }

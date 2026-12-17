@@ -485,7 +485,8 @@ export class LobbyService {
                  gta.label               AS label,
                  0                       AS smallBlind,
                  0                       AS bigBlind,
-                 0                       AS ante
+                 0                       AS ante,
+                 0                       AS chessClockSec
           FROM gametablearchetype gta
           WHERE gta.isvalid = 1
             AND gta.clientid = ?
@@ -503,7 +504,8 @@ export class LobbyService {
                  gta.label               AS label,
                  0                       AS smallBlind,
                  0                       AS bigBlind,
-                 0                       AS ante
+                 0                       AS ante,
+                 0                       AS chessClockSec
           FROM gametablearchetype gta
           WHERE gta.isvalid = 1
             AND gta.clientid IS NULL
@@ -523,7 +525,8 @@ export class LobbyService {
              gta.label               AS label,
              bv.smallblind           AS smallBlind,
              bv.bigblind             AS bigBlind,
-             bv.ante                 AS ante
+             bv.ante                 AS ante,
+             0                       AS chessClockSec
       FROM gametablearchetype gta
       JOIN blindlevel  bl ON bl.blindstructureid = gta.blindstructureid
       JOIN blindvalues bv ON bv.blindvaluesid    = bl.blindvaluesid
@@ -545,7 +548,8 @@ export class LobbyService {
              gta.label               AS label,
              0                       AS smallBlind,
              0                       AS bigBlind,
-             0                       AS ante
+             0                       AS ante,
+             gta.chessclocksec       AS chessClockSec
       FROM gametablearchetype gta
       WHERE gta.isvalid = 1
         AND gta.clientid IS NULL
