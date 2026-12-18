@@ -66,7 +66,9 @@ export class LobbyService {
         gta.gametype    AS gameType,
         gta.limittype   AS limitType,
         gta.hasvideo    AS hasVideo,
-        gt.playerscount AS nbPlayers
+        gt.playerscount AS nbPlayers,
+        gt.tabletype    AS tableType,
+        gta.buyin       AS buyIn
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4
@@ -92,7 +94,9 @@ export class LobbyService {
         gta.gametype    AS gameType,
         gta.limittype   AS limitType,
         gta.hasvideo    AS hasVideo,
-        gt.playerscount AS nbPlayers
+        gt.playerscount AS nbPlayers,
+        gt.tabletype    AS tableType,
+        gta.buyin       AS buyIn
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4

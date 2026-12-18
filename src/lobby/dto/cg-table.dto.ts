@@ -34,4 +34,10 @@ export class CgTableDto {
 
   @ApiProperty({ example: 5, description: 'gametable.playerscount' })
   nbPlayers: number;
+
+  @ApiProperty({ example: 0, required: false, description: 'gametable.tabletype (0=cash, 10=duel échecs privé) — présent pour les tables privées du joueur, sert à distinguer un duel d\'échecs (10) d\'une table poker privée côté client' })
+  tableType?: number;
+
+  @ApiProperty({ example: 50000, required: false, description: 'gametablearchetype.buyin — présent pour les tables privées (affichage de la mise d\'un duel d\'échecs qui n\'a pas de blinds)' })
+  buyIn?: number;
 }
