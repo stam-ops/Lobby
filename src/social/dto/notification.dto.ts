@@ -28,6 +28,12 @@ export class NotificationDto {
   @ApiProperty({ required: false, description: 'Table à rejoindre (campoke invitePrivateCash/inviteCash)' })
   gameTableId?: number;
 
+  @ApiProperty({ required: false, description: 'Type de la table invitée (gametable.tabletype ; 10 = échecs) — null si pas une invitation table' })
+  tableType?: number;
+
+  @ApiProperty({ required: false, description: '1 = la table échecs invitée est ajournée (reprise) → RESUME ; 0 = invitation normale → ACCEPT' })
+  adjourned?: number;
+
   @ApiProperty({ required: false, description: 'Type de bonus réclamable (bonus.bonustype, cf. BonusType) — null si pas un bonus' })
   bonusType?: number;
 

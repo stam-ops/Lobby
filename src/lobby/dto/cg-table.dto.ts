@@ -40,4 +40,10 @@ export class CgTableDto {
 
   @ApiProperty({ example: 50000, required: false, description: 'gametablearchetype.buyin — présent pour les tables privées (affichage de la mise d\'un duel d\'échecs qui n\'a pas de blinds)' })
   buyIn?: number;
+
+  @ApiProperty({ example: 1, required: false, description: 'gametable.gamestate (0=idle/ajourné, 1=subscription/en attente, 2=running/en cours) — distingue, pour un duel d\'échecs, une partie à rejoindre d\'une partie en cours à rouvrir' })
+  gameState?: number;
+
+  @ApiProperty({ example: false, required: false, description: 'true si une partie d\'échecs privée est AJOURNÉE (mise en pause, ligne chessadjournedgame présente) → carte lobby « reprendre » au lieu de « rejoindre »' })
+  adjourned?: boolean;
 }

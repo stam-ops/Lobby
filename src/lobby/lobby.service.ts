@@ -68,17 +68,30 @@ export class LobbyService {
         gta.hasvideo    AS hasVideo,
         gt.playerscount AS nbPlayers,
         gt.tabletype    AS tableType,
-        gta.buyin       AS buyIn
+        gta.buyin       AS buyIn,
+        gt.gamestate    AS gameState,
+        (adj.gametableid IS NOT NULL) AS adjourned
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4
       JOIN blindlevel         bl  ON bl.blindstructureid = gta.blindstructureid
       JOIN blindvalues        bv  ON bv.blindvaluesid    = bl.blindvaluesid
-      WHERE gt.ownerplayerid = ?
-        AND gt.gamestate   IN (0, 1, 2)
-        AND gt.launchstate IN (0, 1, 2)
+      -- Duel chess mis en pause (ajournement) : ligne de sauvegarde présente → carte « reprendre ».
+      LEFT JOIN chessadjournedgame adj ON adj.gametableid = gt.gametableid
+      WHERE gt.gamestate   IN (0, 1, 2)
+        -- launchstate=closed(3) pour une table AJOURNÉE (process fermé à la pause) : on l'inclut quand
+        -- même via la présence de la ligne adjourned ; sinon états lançables/lancés habituels.
+        AND (gt.launchstate IN (0, 1, 2) OR adj.gametableid IS NOT NULL)
+        AND (
+          gt.ownerplayerid = ?
+          -- Visibilité à l'INVITÉ : un duel chess (tabletype=10) remonte aussi au joueur ASSIS, pas
+          -- seulement au propriétaire — sinon l'invité ne verrait ni la partie en cours ni l'ajournée.
+          OR (gt.tabletype = 10 AND EXISTS (
+                SELECT 1 FROM gametableplayer gtp
+                WHERE gtp.gametableid = gt.gametableid AND gtp.playerid = ? AND gtp.endts = 0))
+        )
       ORDER BY gt.gamestate ASC
-    `, [playerId]);
+    `, [playerId, playerId]);
   }
 
   getOwnerPrivateCGTables(ownerId: number): Promise<CgTableDto[]> {
@@ -96,15 +109,18 @@ export class LobbyService {
         gta.hasvideo    AS hasVideo,
         gt.playerscount AS nbPlayers,
         gt.tabletype    AS tableType,
-        gta.buyin       AS buyIn
+        gta.buyin       AS buyIn,
+        gt.gamestate    AS gameState,
+        (adj.gametableid IS NOT NULL) AS adjourned
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4
       JOIN blindlevel         bl  ON bl.blindstructureid = gta.blindstructureid
       JOIN blindvalues        bv  ON bv.blindvaluesid    = bl.blindvaluesid
+      LEFT JOIN chessadjournedgame adj ON adj.gametableid = gt.gametableid
       WHERE gt.ownerplayerid = ?
         AND gt.gamestate   IN (0, 1, 2)
-        AND gt.launchstate IN (0, 1, 2)
+        AND (gt.launchstate IN (0, 1, 2) OR adj.gametableid IS NOT NULL)
       ORDER BY gt.gamestate ASC
     `, [ownerId]);
   }

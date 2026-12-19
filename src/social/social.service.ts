@@ -43,10 +43,17 @@ export class SocialService {
              cp.message        AS campokeMessage,
              cp.invitationtype AS inviteType,
              cp.gametableid    AS gameTableId,
+             gtcp.tabletype    AS tableType,
+             (adjcp.gametableid IS NOT NULL) AS adjourned,
              n.bonusid         AS bonusType
       FROM notification n
       LEFT JOIN friendrelation fr   ON fr.friendrelationid = n.friendrelationid
       LEFT JOIN campoke        cp   ON cp.campokeid        = n.campokeid
+      -- Invitation campoke vers une table : type de jeu (10 = échecs) + présence d'un ajournement
+      -- échecs → le client route « Rejoindre » vers ACCEPT (invitation) ou RESUME (reprise) au lieu
+      -- d'une simple connexion poker. Null/0 pour les notifs non-campoke.
+      LEFT JOIN gametable          gtcp  ON gtcp.gametableid  = cp.gametableid
+      LEFT JOIN chessadjournedgame adjcp ON adjcp.gametableid = cp.gametableid
       LEFT JOIN sponsor        sp   ON sp.sponsorid        = n.sponsorid
       LEFT JOIN playerinfos    pifr ON pifr.playerid =
                 (CASE WHEN fr.playeridfrom = n.playerid THEN fr.playeridto ELSE fr.playeridfrom END)
