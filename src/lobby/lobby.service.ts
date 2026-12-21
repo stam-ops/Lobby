@@ -70,7 +70,14 @@ export class LobbyService {
         gt.tabletype    AS tableType,
         gta.buyin       AS buyIn,
         gt.gamestate    AS gameState,
-        (adj.gametableid IS NOT NULL) AS adjourned
+        (adj.gametableid IS NOT NULL) AS adjourned,
+        -- Nom de l'ADVERSAIRE d'un duel chess (l'autre joueur assis) : la carte lobby d'un duel en cours
+        -- affiche « ♟️ <adversaire> ». NULL tant que l'invité n'est pas assis (duel en attente).
+        (SELECT pi.screenname
+           FROM gametableplayer gtp2
+           JOIN playerinfos pi ON pi.playerid = gtp2.playerid
+          WHERE gtp2.gametableid = gt.gametableid AND gtp2.playerid <> ? AND gtp2.endts = 0
+          LIMIT 1) AS opponentName
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4

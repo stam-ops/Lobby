@@ -92,7 +92,7 @@ export class SocialService {
       .map(n => n.notificationId);
     if (resultIds.length) {
       const ph = resultIds.map(() => '?').join(',');
-      const [tourn, sng] = await Promise.all([
+      const [tourn, sng, chess] = await Promise.all([
         this.dataSource.query<any[]>(`
           SELECT n.notificationid AS notificationId, t.label AS resultLabel,
                  t.playerscount AS resultNbPlayers, w.amount AS resultPrize, gtp.\`rank\` AS resultRank
@@ -116,9 +116,25 @@ export class SocialService {
           JOIN wonprize            w   ON w.genericsubscriptionid  = gs.genericsubscriptionid
           WHERE n.notificationid IN (${ph})
         `, resultIds).catch(() => []),
+        // Résultat d'un JEU table-core (échecs tabletype=10) : chemin différent du SNG poker — un duel
+        // PRIVÉ n'a pas de gametablearchetypesubscription (requête SNG ci-dessus), donc resultRank restait
+        // NaN → libellé « ?e » générique. On lit le rang directement sur gametableplayer (via la
+        // genericsubscription), LEFT JOIN wonprize pour que le PERDANT (sans gain) matche aussi. tableType
+        // posé → le client affiche « Gagné »/« Perdu » (rang 1 = vainqueur) au lieu du résultat de tournoi.
+        this.dataSource.query<any[]>(`
+          SELECT n.notificationid AS notificationId, gtp.\`rank\` AS resultRank,
+                 COALESCE(w.amount, 0) AS resultPrize, 2 AS resultNbPlayers, gt.tabletype AS tableType
+          FROM notification n
+          JOIN genericsubscription gs  ON gs.genericsubscriptionid = n.genericsubscriptionid
+          JOIN gametableplayer     gtp ON gtp.gametableplayerid    = gs.gametableplayerid
+          JOIN gametable           gt  ON gt.gametableid           = gtp.gametableid
+          LEFT JOIN wonprize       w   ON w.genericsubscriptionid  = gs.genericsubscriptionid
+          WHERE gt.tabletype = 10 AND n.notificationid IN (${ph})
+        `, resultIds).catch(() => []),
       ]);
       const byId = new Map<number, any>();
-      [...tourn, ...sng].forEach(r => byId.set(Number(r.notificationId), r));
+      // chess en dernier → prioritaire pour une table d'échecs (les requêtes tourn/sng ne la matchent pas).
+      [...tourn, ...sng, ...chess].forEach(r => byId.set(Number(r.notificationId), r));
       for (const n of notifs) {
         const r = byId.get(n.notificationId);
         if (r) {
@@ -126,6 +142,7 @@ export class SocialService {
           n.resultRank      = Number(r.resultRank);
           n.resultPrize     = Number(r.resultPrize);
           n.resultNbPlayers = Number(r.resultNbPlayers);
+          if (r.tableType != null) n.tableType = Number(r.tableType);
         }
       }
     }
