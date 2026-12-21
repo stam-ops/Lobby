@@ -8,6 +8,18 @@ import { ApiProperty } from '@nestjs/swagger';
  *   - monthlyBonus    (bonustype 4)  → Cam's offerts chaque mois au VIP
  */
 export class BonusAmountsDto {
+  @ApiProperty({ example: 10000, description: 'bonus(welcomeBonus=1).bankrollval — P du bonus de bienvenue' })
+  welcomeBonusP: number;
+
+  @ApiProperty({ example: 0, description: 'bonus(welcomeBonus=1).cams — Cam\'s du bonus de bienvenue' })
+  welcomeBonusCams: number;
+
+  @ApiProperty({ example: 1000, description: 'bonus(dailyBonus=2).bankrollval — P du bonus quotidien' })
+  dailyBonusP: number;
+
+  @ApiProperty({ example: 0, description: 'bonus(dailyBonus=2).cams — Cam\'s du bonus quotidien' })
+  dailyBonusCams: number;
+
   @ApiProperty({ example: 5000, description: 'bonus(sponsorBonus).bankrollval — P par ami parrainé' })
   sponsorBonusP: number;
 

@@ -18,7 +18,7 @@ export class FrontService {
   async getBonusAmounts(): Promise<BonusAmountsDto> {
     const [bonusRows, vipRows, gpRows] = await Promise.all([
       this.dataSource.query<{ bonustype: number; bankrollval: number; cams: number }[]>(`
-        SELECT bonustype, bankrollval, cams FROM bonus WHERE bonustype IN (3, 12)
+        SELECT bonustype, bankrollval, cams FROM bonus WHERE bonustype IN (1, 2, 3, 12)
       `),
       this.dataSource.query<{ camamount: number }[]>(`
         SELECT camamount FROM offer
@@ -30,9 +30,15 @@ export class FrontService {
       `),
     ]);
     const by = (type: number) => bonusRows.find((r) => Number(r.bonustype) === type);
+    const welcome = by(1);
+    const daily = by(2);
     const sponsor = by(12);
     const dailyVip = by(3);
     return {
+      welcomeBonusP:     Number(welcome?.bankrollval ?? 0),
+      welcomeBonusCams:  Number(welcome?.cams ?? 0),
+      dailyBonusP:       Number(daily?.bankrollval ?? 0),
+      dailyBonusCams:    Number(daily?.cams ?? 0),
       sponsorBonusP:     Number(sponsor?.bankrollval ?? 0),
       sponsorBonusCams:  Number(sponsor?.cams ?? 0),
       dailyVipBonusP:    Number(dailyVip?.bankrollval ?? 0),
