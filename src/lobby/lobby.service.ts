@@ -98,7 +98,7 @@ export class LobbyService {
                 WHERE gtp.gametableid = gt.gametableid AND gtp.playerid = ? AND gtp.endts = 0))
         )
       ORDER BY gt.gamestate ASC
-    `, [playerId, playerId]);
+    `, [playerId, playerId, playerId]);
   }
 
   getOwnerPrivateCGTables(ownerId: number): Promise<CgTableDto[]> {

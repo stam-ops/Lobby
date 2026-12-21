@@ -46,4 +46,7 @@ export class CgTableDto {
 
   @ApiProperty({ example: false, required: false, description: 'true si une partie d\'échecs privée est AJOURNÉE (mise en pause, ligne chessadjournedgame présente) → carte lobby « reprendre » au lieu de « rejoindre »' })
   adjourned?: boolean;
+
+  @ApiProperty({ example: 'Alice', required: false, description: 'playerinfos.screenname de l\'ADVERSAIRE assis (duel d\'échecs) — la carte lobby d\'un duel en cours affiche « ♟️ <adversaire> ». NULL tant que l\'invité n\'est pas assis (duel en attente).' })
+  opponentName?: string;
 }
