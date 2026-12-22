@@ -6,6 +6,7 @@ import { CHANCE_LINK_NOTIF_TYPE, chanceTable } from '../chance/chance-db';
 import { NotificationDto } from './dto/notification.dto';
 import { PlayerInfoDto, FriendDto, TournamentResultDto, PlayerStatsDto } from './dto/player-info.dto';
 import { GameFamiliesDto } from './dto/game-families.dto';
+import { sqlBool } from '../common/sql-bool';
 
 // Types mandatory pour les notifications (toujours remontées si non consommées).
 // Inclut les bonus dédiés RÉCLAMABLES (NotificationType) : welcomeBonus(5), dailyBonus(6),
@@ -150,6 +151,13 @@ export class SocialService {
           if (r.tableType != null) n.tableType = Number(r.tableType);
         }
       }
+    }
+
+    // mysql2 peut rendre `(adjcp.gametableid IS NOT NULL)` en chaîne "0"/"1" → "0" est TRUTHY côté client,
+    // d'où le bug : « Rejoindre » d'une invitation d'échecs partait en RESUME au lieu d'ACCEPT. On normalise
+    // en 0/1 (le type DTO est number).
+    for (const n of notifs) {
+      if (n.adjourned != null) n.adjourned = sqlBool(n.adjourned) ? 1 : 0;
     }
 
     return notifs;

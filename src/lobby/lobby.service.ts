@@ -9,6 +9,7 @@ import { SngTableDto } from './dto/sng-table.dto';
 import { TournamentDto } from './dto/tournament.dto';
 import { PlayerStackDto } from './dto/player-stack.dto';
 import { SubscribableArchetypeDto } from './dto/subscribable-archetype.dto';
+import { sqlBool } from '../common/sql-bool';
 
 @Injectable()
 export class LobbyService {
@@ -98,7 +99,10 @@ export class LobbyService {
                 WHERE gtp.gametableid = gt.gametableid AND gtp.playerid = ? AND gtp.endts = 0))
         )
       ORDER BY gt.gamestate ASC
-    `, [playerId, playerId, playerId]);
+    `, [playerId, playerId, playerId])
+      // mysql2 peut rendre `(x IS NOT NULL)` en chaîne "0"/"1" → normaliser en booléen (sinon "0" truthy
+      // côté client → duel frais affiché « ajournée » / routé en RESUME au lieu d'ACCEPT).
+      .then((rows) => rows.map((r) => ({ ...r, adjourned: sqlBool((r as { adjourned?: unknown }).adjourned) })));
   }
 
   getOwnerPrivateCGTables(ownerId: number): Promise<CgTableDto[]> {
@@ -129,7 +133,8 @@ export class LobbyService {
         AND gt.gamestate   IN (0, 1, 2)
         AND (gt.launchstate IN (0, 1, 2) OR adj.gametableid IS NOT NULL)
       ORDER BY gt.gamestate ASC
-    `, [ownerId]);
+    `, [ownerId])
+      .then((rows) => rows.map((r) => ({ ...r, adjourned: sqlBool((r as { adjourned?: unknown }).adjourned) })));
   }
 
   // ── SNG Tables ────────────────────────────────────────────────────────────
