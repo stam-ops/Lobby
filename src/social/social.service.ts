@@ -392,9 +392,19 @@ export class SocialService {
   // le LOGIN_ANSWER). Renvoie '' si non renseignée (joueur non connecté via Facebook).
   async getPlayerFbPhoto(playerId: number): Promise<{ fbPicture: string }> {
     const rows = await this.dataSource
-      .query<{ fbpicture: string }[]>('SELECT fbpicture FROM playerinfos WHERE playerid = ?', [playerId])
-      .catch(() => [] as { fbpicture: string }[]);
-    return { fbPicture: rows?.[0]?.fbpicture ?? '' };
+      .query<{ fbpicture: string; fbuid: string }[]>(
+        'SELECT fbpicture, fbuid FROM playerinfos WHERE playerid = ?',
+        [playerId],
+      )
+      .catch(() => [] as { fbpicture: string; fbuid: string }[]);
+    const row = rows?.[0];
+    // Priorité à l'URL Graph construite depuis le fbuid (app-scoped id) : c'est une REDIRECTION
+    // STABLE vers l'image courante, qui n'expire pas — contrairement à `fbpicture` (URL lookaside
+    // stockée au login, dont la signature `ext`/`hash` périme → <img> cassé = avatar vide côté table).
+    // Repli sur `fbpicture` si le joueur n'a pas de fbuid (compte non-Facebook).
+    const fbuid = (row?.fbuid ?? '').trim();
+    if (fbuid) return { fbPicture: `https://graph.facebook.com/${encodeURIComponent(fbuid)}/picture?width=256&height=256` };
+    return { fbPicture: row?.fbpicture ?? '' };
   }
 
   async getPlayerStats(playerId: number, viewer?: number): Promise<PlayerStatsDto> {

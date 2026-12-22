@@ -4,6 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 import { GametablePlayerEntity } from './entities/gametable-player.entity';
 import { TournamentSubscriptionEntity } from './entities/tournament-subscription.entity';
 import { CgTableDto } from './dto/cg-table.dto';
+import { ChessChallengeInfoDto } from './dto/chess-challenge-info.dto';
 import { FriendCgTableDto } from './dto/friend-cg-table.dto';
 import { SngTableDto } from './dto/sng-table.dto';
 import { TournamentDto } from './dto/tournament.dto';
@@ -141,6 +142,60 @@ export class LobbyService {
       ORDER BY gt.gamestate ASC
     `, [ownerId])
       .then((rows) => rows.map((r) => ({ ...r, adjourned: sqlBool((r as { adjourned?: unknown }).adjourned) })));
+  }
+
+  // Détails d'un DÉFI d'échecs privé (par tableId) pour la popup de confirmation côté invité, AVANT
+  // d'accepter : adversaire (= propriétaire) + buy-in + cadence + Elo de l'adversaire. `joinable` = défi
+  // encore en attente et payable une 1re fois (tabletype=10, non lancé, en souscription, pas encore
+  // ajourné) → le client sait s'il doit afficher la popup de validation du buy-in (1re fois) ou reprendre.
+  getChessChallengeInfo(tableId: number): Promise<ChessChallengeInfoDto | null> {
+    return this.dataSource
+      .query<Array<Record<string, unknown>>>(`
+        SELECT
+          gt.ownerplayerid  AS ownerId,
+          pi.screenname     AS ownerName,
+          pi.avatarid       AS ownerAvatar,
+          pi.sex            AS ownerSex,
+          COALESCE(pa.chesselo, 0)      AS ownerElo,
+          gta.buyin         AS buyIn,
+          gta.chessclocksec AS chessClockSec,
+          gt.playerscount   AS nbPlayers,
+          gt.tabletype      AS tableType,
+          gt.launchstate    AS launchState,
+          gt.gamestate      AS gameState,
+          (adj.gametableid IS NOT NULL) AS adjourned
+        FROM gametable gt
+        JOIN gametablearchetype gta ON gta.gametablearchetypeid = gt.gametablearchetypeid
+        JOIN playerinfos pi ON pi.playerid = gt.ownerplayerid
+        LEFT JOIN playeraccount pa ON pa.playerid = gt.ownerplayerid
+        LEFT JOIN chessadjournedgame adj ON adj.gametableid = gt.gametableid
+        WHERE gt.gametableid = ?
+      `, [tableId])
+      .then((rows) => {
+        const r = rows?.[0];
+        if (!r) return null;
+        const adjourned = sqlBool(r.adjourned);
+        // Défi joignable 1re fois = table chess (tabletype=10), non lancée (launchstate 0), en souscription
+        // (gamestate 1), pas encore de siège occupé par l'adversaire et PAS ajournée (sinon = reprise).
+        const joinable =
+          Number(r.tableType) === 10 &&
+          Number(r.launchState) === 0 &&
+          Number(r.gameState) === 1 &&
+          !adjourned;
+        return {
+          tableId,
+          ownerId: Number(r.ownerId),
+          ownerName: String(r.ownerName ?? ''),
+          ownerAvatar: Number(r.ownerAvatar ?? 0),
+          ownerSex: Number(r.ownerSex ?? 0),
+          ownerElo: Number(r.ownerElo ?? 0),
+          buyIn: Number(r.buyIn ?? 0),
+          chessClockSec: Number(r.chessClockSec ?? 0),
+          adjourned,
+          joinable,
+        };
+      })
+      .catch(() => null);
   }
 
   // ── SNG Tables ────────────────────────────────────────────────────────────

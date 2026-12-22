@@ -8,6 +8,7 @@ import { SngTableDto } from './dto/sng-table.dto';
 import { TournamentDto } from './dto/tournament.dto';
 import { PlayerStackDto } from './dto/player-stack.dto';
 import { SubscribableArchetypeDto } from './dto/subscribable-archetype.dto';
+import { ChessChallengeInfoDto } from './dto/chess-challenge-info.dto';
 
 @Auth('player', 'admin')
 @ApiBearerAuth()
@@ -41,6 +42,15 @@ export class LobbyController {
   @Get('cg-tables/owned/:ownerId')
   getOwnerPrivateCGTables(@Param('ownerId', ParseIntPipe) ownerId: number) {
     return this.lobby.getOwnerPrivateCGTables(ownerId);
+  }
+
+  @ApiTags('Cash Game Tables')
+  @ApiOperation({ summary: 'Détails d\'un défi d\'échecs privé (adversaire, buy-in, cadence, Elo) pour la popup de confirmation avant acceptation' })
+  @ApiParam({ name: 'tableId', type: Number, example: 1271, description: 'gametable.gametableid du défi' })
+  @ApiResponse({ status: 200, type: ChessChallengeInfoDto })
+  @Get('chess-challenge/:tableId')
+  getChessChallengeInfo(@Param('tableId', ParseIntPipe) tableId: number) {
+    return this.lobby.getChessChallengeInfo(tableId);
   }
 
   @ApiTags('Cash Game Tables')
