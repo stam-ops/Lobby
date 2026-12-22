@@ -78,7 +78,13 @@ export class LobbyService {
            FROM gametableplayer gtp2
            JOIN playerinfos pi ON pi.playerid = gtp2.playerid
           WHERE gtp2.gametableid = gt.gametableid AND gtp2.playerid <> ? AND gtp2.endts = 0
-          LIMIT 1) AS opponentName
+          LIMIT 1) AS opponentName,
+        -- playerid de l'ADVERSAIRE : permet au client de rattacher un duel ajourné à un ami précis
+        -- (menu Amis → « Reprendre une partie d'échecs »). NULL tant que l'invité n'est pas assis.
+        (SELECT gtp3.playerid
+           FROM gametableplayer gtp3
+          WHERE gtp3.gametableid = gt.gametableid AND gtp3.playerid <> ? AND gtp3.endts = 0
+          LIMIT 1) AS opponentId
       FROM gametable gt
       JOIN gametablearchetype gta ON gt.gametablearchetypeid = gta.gametablearchetypeid
                                   AND gta.type = 4
@@ -99,7 +105,7 @@ export class LobbyService {
                 WHERE gtp.gametableid = gt.gametableid AND gtp.playerid = ? AND gtp.endts = 0))
         )
       ORDER BY gt.gamestate ASC
-    `, [playerId, playerId, playerId])
+    `, [playerId, playerId, playerId, playerId])
       // mysql2 peut rendre `(x IS NOT NULL)` en chaîne "0"/"1" → normaliser en booléen (sinon "0" truthy
       // côté client → duel frais affiché « ajournée » / routé en RESUME au lieu d'ACCEPT).
       .then((rows) => rows.map((r) => ({ ...r, adjourned: sqlBool((r as { adjourned?: unknown }).adjourned) })));

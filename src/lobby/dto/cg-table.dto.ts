@@ -49,4 +49,7 @@ export class CgTableDto {
 
   @ApiProperty({ example: 'Alice', required: false, description: 'playerinfos.screenname de l\'ADVERSAIRE assis (duel d\'échecs) — la carte lobby d\'un duel en cours affiche « ♟️ <adversaire> ». NULL tant que l\'invité n\'est pas assis (duel en attente).' })
   opponentName?: string;
+
+  @ApiProperty({ example: 123, required: false, description: 'playerid de l\'ADVERSAIRE assis (duel d\'échecs) — permet de rattacher un duel ajourné à un ami précis (menu Amis → « Reprendre une partie d\'échecs »). NULL tant que l\'invité n\'est pas assis.' })
+  opponentId?: number;
 }
