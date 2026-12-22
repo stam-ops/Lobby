@@ -123,7 +123,12 @@ export class SocialService {
         // posé → le client affiche « Gagné »/« Perdu » (rang 1 = vainqueur) au lieu du résultat de tournoi.
         this.dataSource.query<any[]>(`
           SELECT n.notificationid AS notificationId, gtp.\`rank\` AS resultRank,
-                 COALESCE(w.amount, 0) AS resultPrize, 2 AS resultNbPlayers, gt.tabletype AS tableType
+                 COALESCE(w.amount, 0) AS resultPrize, 2 AS resultNbPlayers, gt.tabletype AS tableType,
+                 -- Nom de l'ADVERSAIRE (l'autre joueur assis) → le client affiche « Victoire/Défaite contre X ».
+                 (SELECT pi.screenname FROM gametableplayer gtp2
+                    JOIN playerinfos pi ON pi.playerid = gtp2.playerid
+                   WHERE gtp2.gametableid = gt.gametableid AND gtp2.playerid <> n.playerid
+                   LIMIT 1) AS resultLabel
           FROM notification n
           JOIN genericsubscription gs  ON gs.genericsubscriptionid = n.genericsubscriptionid
           JOIN gametableplayer     gtp ON gtp.gametableplayerid    = gs.gametableplayerid
