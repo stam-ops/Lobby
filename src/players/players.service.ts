@@ -180,6 +180,7 @@ export class PlayersService {
              pi.lastrate AS lastRate, pi.lastopinion AS lastOpinion,
              pi.notifgeneral AS notifGeneral, pi.notifperso AS notifPerso,
              pi.notifosgranted AS notifOsGranted,
+             pa.enabledgames AS enabledGames, COALESCE(pa.chessonlylocked, 0) AS chessOnlyLocked,
              pa.amount AS amount, pa.amountbonus AS amountBonus, COALESCE(pa.cams, 0) AS cams,
              EXISTS(SELECT 1 FROM blacklist b WHERE b.playerid = p.playerid)                                        AS siteBanned,
              EXISTS(SELECT 1 FROM bannedplayer bp WHERE bp.playerid = p.playerid AND (bp.endts = 0 OR bp.endts IS NULL)) AS chatBanned,
@@ -200,6 +201,12 @@ export class PlayersService {
     r.siteBanned = toBool(r.siteBanned);
     r.chatBanned = toBool(r.chatBanned);
     r.camBanned = toBool(r.camBanned);
+    // Familles de jeux (bitmask enabledgames, défaut 3 = poker + échecs si pas de ligne playeraccount).
+    const mask = (r as unknown as { enabledGames: number | null }).enabledGames;
+    const games = mask == null ? 3 : Number(mask);
+    r.pokerEnabled = (games & 1) !== 0;
+    r.chessEnabled = (games & 2) !== 0;
+    r.chessOnlyLocked = toBool(r.chessOnlyLocked);
     return r;
   }
 

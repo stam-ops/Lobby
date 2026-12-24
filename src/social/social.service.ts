@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AuthUser } from '../auth/auth.types';
@@ -6,6 +6,7 @@ import { CHANCE_LINK_NOTIF_TYPE, chanceTable } from '../chance/chance-db';
 import { NotificationDto } from './dto/notification.dto';
 import { PlayerInfoDto, FriendDto, TournamentResultDto, PlayerStatsDto } from './dto/player-info.dto';
 import { GameFamiliesDto } from './dto/game-families.dto';
+import { GameSettingsDto } from './dto/game-settings.dto';
 import { sqlBool } from '../common/sql-bool';
 
 // Types mandatory pour les notifications (toujours remontées si non consommées).
@@ -572,7 +573,24 @@ export class SocialService {
     };
   }
 
+  /** Verrou admin « échecs uniquement » (playeraccount.chessonlylocked = 1). */
+  private async isChessOnlyLocked(playerId: number): Promise<boolean> {
+    const rows = await this.dataSource.query<{ chessonlylocked: number }[]>(
+      'SELECT chessonlylocked FROM playeraccount WHERE playerid = ? LIMIT 1',
+      [playerId],
+    );
+    return rows.length ? Number(rows[0].chessonlylocked) === 1 : false;
+  }
+
+  /**
+   * Chemin CLIENT (audience joueur). Un joueur verrouillé « échecs uniquement » voit toute
+   * tentative d'activer le poker IGNORÉE : on force poker=off / chess=on avant d'écrire.
+   */
   async setGameFamilies(playerId: number, poker: boolean, chess: boolean): Promise<GameFamiliesDto> {
+    if (await this.isChessOnlyLocked(playerId)) {
+      poker = false;
+      chess = true;
+    }
     if (!poker && !chess) {
       // Garde serveur : le grisage de l'UI n'est pas une garantie — au moins une famille doit rester.
       throw new BadRequestException('Au moins une famille de jeux doit rester active');
@@ -583,5 +601,59 @@ export class SocialService {
       [mask, playerId],
     );
     return { poker, chess };
+  }
+
+  // ── Variantes BACKOFFICE (audience admin) ──────────────────────────────────────────────────────
+
+  /** Familles + verrou, pour la fiche joueur. */
+  async getGameSettings(playerId: number): Promise<GameSettingsDto> {
+    const rows = await this.dataSource.query<{ enabledgames: number; chessonlylocked: number }[]>(
+      'SELECT enabledgames, chessonlylocked FROM playeraccount WHERE playerid = ? LIMIT 1',
+      [playerId],
+    );
+    if (!rows.length) throw new NotFoundException(`Le joueur ${playerId} n'a pas de compte de jeux.`);
+    const mask = Number(rows[0].enabledgames);
+    return {
+      poker: (mask & SocialService.GF_POKER) !== 0,
+      chess: (mask & SocialService.GF_CHESS) !== 0,
+      chessOnlyLocked: Number(rows[0].chessonlylocked) === 1,
+    };
+  }
+
+  /** Fixe les familles côté admin. Refuse d'activer le poker tant que le verrou est en place. */
+  async adminSetGameFamilies(playerId: number, poker: boolean, chess: boolean): Promise<GameSettingsDto> {
+    if (poker && await this.isChessOnlyLocked(playerId)) {
+      throw new BadRequestException(
+        'Joueur verrouillé « Échecs uniquement » : retirez d\'abord le verrou pour réactiver le poker.',
+      );
+    }
+    if (!poker && !chess) {
+      throw new BadRequestException('Au moins une famille de jeux doit rester active');
+    }
+    const mask = (poker ? SocialService.GF_POKER : 0) | (chess ? SocialService.GF_CHESS : 0);
+    const res = await this.dataSource.query(
+      'UPDATE playeraccount SET enabledgames = ? WHERE playerid = ?',
+      [mask, playerId],
+    );
+    if (!res?.affectedRows) throw new NotFoundException(`Le joueur ${playerId} n'a pas de compte de jeux.`);
+    return this.getGameSettings(playerId);
+  }
+
+  /**
+   * Pose/retire le verrou « échecs uniquement ». L'activer force immédiatement l'état cohérent
+   * (enabledgames = échecs seul), pour que le joueur ne reste pas affiché « poker activé ».
+   */
+  async setChessOnlyLock(playerId: number, locked: boolean): Promise<GameSettingsDto> {
+    const res = locked
+      ? await this.dataSource.query(
+        'UPDATE playeraccount SET chessonlylocked = 1, enabledgames = ? WHERE playerid = ?',
+        [SocialService.GF_CHESS, playerId],
+      )
+      : await this.dataSource.query(
+        'UPDATE playeraccount SET chessonlylocked = 0 WHERE playerid = ?',
+        [playerId],
+      );
+    if (!res?.affectedRows) throw new NotFoundException(`Le joueur ${playerId} n'a pas de compte de jeux.`);
+    return this.getGameSettings(playerId);
   }
 }

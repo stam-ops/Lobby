@@ -1,8 +1,12 @@
-import { Controller, DefaultValuePipe, Get, ParseIntPipe, Query } from '@nestjs/common';
+import {
+  Body, Controller, DefaultValuePipe, Get, Param, ParseIntPipe, Put, Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SocialAdminService } from './social-admin.service';
+import { SocialService } from './social.service';
 import { CampokeListDto, FriendRelationListDto } from './dto/campoke.dto';
-import { Auth } from '../auth/auth.decorator';
+import { GameSettingsDto } from './dto/game-settings.dto';
+import { Auth, Roles } from '../auth/auth.decorator';
 
 const intOpt = (v?: string): number | undefined => {
   if (v === undefined || v === '') return undefined;
@@ -15,7 +19,44 @@ const intOpt = (v?: string): number | undefined => {
 @ApiBearerAuth()
 @Controller('admin')
 export class SocialAdminController {
-  constructor(private readonly socialAdmin: SocialAdminService) {}
+  constructor(
+    private readonly socialAdmin: SocialAdminService,
+    private readonly social: SocialService,
+  ) {}
+
+  // ── Réglages de jeu d'un joueur (familles + verrou échecs) ──────────────────────────────────────
+
+  @Get('game-settings/:playerId')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Familles de jeux activées + verrou « échecs uniquement » d\'un joueur' })
+  @ApiResponse({ status: 200, type: GameSettingsDto })
+  getGameSettings(@Param('playerId', ParseIntPipe) playerId: number) {
+    return this.social.getGameSettings(playerId);
+  }
+
+  @Put('game-families/:playerId')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Activer/désactiver poker & échecs (refusé pour le poker si verrouillé)' })
+  @ApiResponse({ status: 200, type: GameSettingsDto })
+  setGameFamilies(
+    @Param('playerId', ParseIntPipe) playerId: number,
+    @Body() body: { poker?: boolean; chess?: boolean },
+  ) {
+    return this.social.adminSetGameFamilies(playerId, !!body?.poker, !!body?.chess);
+  }
+
+  @Put('chess-lock/:playerId')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Verrou « échecs uniquement » : le backend ignore toute activation poker du client',
+  })
+  @ApiResponse({ status: 200, type: GameSettingsDto })
+  setChessLock(
+    @Param('playerId', ParseIntPipe) playerId: number,
+    @Body() body: { locked?: boolean },
+  ) {
+    return this.social.setChessOnlyLock(playerId, !!body?.locked);
+  }
 
   @Get('campokes')
   @ApiOperation({ summary: 'Campokes envoyés entre joueurs' })

@@ -42,6 +42,9 @@ export class PlayerDetailDto extends PlayerRowDto {
   @ApiProperty({ nullable: true }) lastRate: string;
   @ApiProperty({ nullable: true }) lastOpinion: string;
   // notifGeneral / notifPerso / sponsorPlayerId / sponsorScreenName : hérités de PlayerRowDto.
+  @ApiProperty({ description: 'Offres poker activées (bit0 de playeraccount.enabledgames)' }) pokerEnabled: boolean;
+  @ApiProperty({ description: 'Offres échecs activées (bit1 de playeraccount.enabledgames)' }) chessEnabled: boolean;
+  @ApiProperty({ description: 'Verrou admin « échecs uniquement » (playeraccount.chessonlylocked)' }) chessOnlyLocked: boolean;
   @ApiProperty({ nullable: true, description: 'Solde jetons (playeraccount.amount)' }) amount: number;
   @ApiProperty({ nullable: true, description: 'Solde bonus (playeraccount.amountbonus)' }) amountBonus: number;
   @ApiProperty({ nullable: true, description: "Crédits Cam's (playeraccount.cams)" }) cams: number;
