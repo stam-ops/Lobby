@@ -562,14 +562,16 @@ export class SocialService {
   private static readonly GF_CHESS = 2;
 
   async getGameFamilies(playerId: number): Promise<GameFamiliesDto> {
-    const rows = await this.dataSource.query<{ enabledgames: number }[]>(
-      'SELECT enabledgames FROM playeraccount WHERE playerid = ? LIMIT 1',
+    const rows = await this.dataSource.query<{ enabledgames: number; chessonlylocked: number }[]>(
+      'SELECT enabledgames, chessonlylocked FROM playeraccount WHERE playerid = ? LIMIT 1',
       [playerId],
     );
+    // Pas de ligne compte : défaut poker + échecs, non verrouillé.
     const mask = rows.length ? Number(rows[0].enabledgames) : (SocialService.GF_POKER | SocialService.GF_CHESS);
     return {
       poker: (mask & SocialService.GF_POKER) !== 0,
       chess: (mask & SocialService.GF_CHESS) !== 0,
+      chessOnlyLocked: rows.length ? Number(rows[0].chessonlylocked) === 1 : false,
     };
   }
 
@@ -600,7 +602,8 @@ export class SocialService {
       'UPDATE playeraccount SET enabledgames = ? WHERE playerid = ?',
       [mask, playerId],
     );
-    return { poker, chess };
+    // Relu pour renvoyer aussi chessOnlyLocked : le client sait ainsi masquer les toggles.
+    return this.getGameFamilies(playerId);
   }
 
   // ── Variantes BACKOFFICE (audience admin) ──────────────────────────────────────────────────────

@@ -11,4 +11,11 @@ export class GameFamiliesDto {
 
   @ApiProperty({ example: true, description: 'Offres échecs visibles dans le lobby' })
   chess: boolean;
+
+  @ApiProperty({
+    example: false,
+    description: 'Verrou admin « échecs uniquement » : si vrai, le client doit masquer les options '
+      + "d'activation du poker (toute activation serait de toute façon ignorée par le serveur).",
+  })
+  chessOnlyLocked: boolean;
 }
